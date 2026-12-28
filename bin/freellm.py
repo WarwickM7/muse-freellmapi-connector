@@ -9,11 +9,17 @@ aprovada ao host registrado. Nunca grave a chave em codigo/config/ambiente.
 Config (sem segredo), nesta ordem:
   1. variaveis FREELLM_BASE_URL / FREELLM_CONFIG (opcional, sem chave);
   2. config.json ao lado do roteamento.json:
-     {"base_url": "https://SEU-HOST:8443/v1", "connector": "custom.freellmapi"}
+     {"base_url": "https://SEU-HOST:8443/v1", "connector": "custom.freellmapi",
+      "nivel_uso": "equilibrado"}
+Nivel de uso (a pessoa escolhe na instalacao; FREELLM_NIVEL_USO/--nivel-uso
+sobrescreve): leve = delega so C1; equilibrado (padrao) = C1-C3 + codigo;
+maximo = C1-C4 + codigo, quebrando toda tarefa em pedacos (texto/roteiro/
+titulo/proposta/pin/pesquisa/rascunho no gratuito primeiro). C5 sempre Muse.
   3. padrao local http://127.0.0.1:31415/v1 (so fora do Muse, com
      FREELLM_API_KEY no ambiente local da pessoa; no Muse nao use isso).
 Uso:
   freellm.py modelos
+  freellm.py nivel                     # nivel de uso vigente e o que delega
   freellm.py classificar --prompt "..."
   freellm.py auto --equipe comercial --prompt "..."   # classifica C1-C5 e delega
   freellm.py chat --equipe produtora --nivel c1 --prompt "..."
@@ -40,6 +46,18 @@ _LOCAL = _config_local()
 BASE = (os.environ.get("FREELLM_BASE_URL") or _LOCAL.get("base_url")
         or "http://127.0.0.1:31415/v1").rstrip("/")
 CONNECTOR = os.environ.get("FREELLM_CONNECTOR") or _LOCAL.get("connector") or "custom.freellmapi"
+NIVEIS_USO = {  # nivel escolhido pela pessoa -> niveis C que podem delegar
+ "leve": {"c1"},
+ "equilibrado": {"c1", "c2", "c3", "codigo"},
+ "maximo": {"c1", "c2", "c3", "c4", "codigo"},
+}
+def nivel_uso(explicito=None):
+    bruto = str(explicito or os.environ.get("FREELLM_NIVEL_USO")
+                or _LOCAL.get("nivel_uso") or "equilibrado").strip().lower()
+    bruto = {"máximo": "maximo", "maximo": "maximo", "max": "maximo"}.get(bruto, bruto)
+    if bruto not in NIVEIS_USO:
+        raise SystemExit(f"nivel_uso invalido: {bruto!r} (use leve|equilibrado|maximo)")
+    return bruto
 HOST = urllib.parse.urlparse(BASE).hostname or ""
 BLOQUEIO = re.compile(r"(sk-[A-Za-z0-9]{16,}|\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}\b|senha\s*[:=]|api[_ -]?key\s*[:=]|token\s*[:=])", re.I)
 ALIASES = {"free/glm-5.3": "glm-5.3", "free/qwen3.8-27b": "qwen3.8-27b",
@@ -166,19 +184,31 @@ def modelos_de(cfg, equipe, nivel):
 def main():
     p = argparse.ArgumentParser(); sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("modelos")
-    cl = sub.add_parser("classificar"); cl.add_argument("--prompt", required=True)
+    nv = sub.add_parser("nivel"); nv.add_argument("--nivel-uso")
+    cl = sub.add_parser("classificar"); cl.add_argument("--prompt", required=True); cl.add_argument("--nivel-uso")
     for nome in ("chat", "auto"):
         c = sub.add_parser(nome)
-        c.add_argument("--equipe", default="produtora")
+        c.add_argument("--equipe", default="produtora"); c.add_argument("--nivel-uso")
         if nome == "chat": c.add_argument("--nivel", default="c1")
         c.add_argument("--prompt"); c.add_argument("--arquivo"); c.add_argument("--json", action="store_true", help="formato de saida (padrao)"); c.add_argument("--exigir-json", action="store_true", help="resposta do modelo precisa conter JSON valido")
     a = p.parse_args()
     if a.cmd == "modelos":
         d = chamar("/models"); print(json.dumps([m["id"] for m in d.get("data", [])])); return
+    uso = nivel_uso(getattr(a, "nivel_uso", None))
+    if a.cmd == "nivel":
+        print(json.dumps({"nivel_uso": uso, "delega": sorted(NIVEIS_USO[uso]),
+                          "quebrar_tarefa": uso == "maximo",
+                          "c5": "sempre Muse"}, ensure_ascii=False)); return
     prompt = a.prompt or open(a.arquivo, encoding="utf-8").read()
     if a.cmd == "classificar":
-        print(json.dumps({"nivel": classificar(prompt)})); return
+        n = classificar(prompt)
+        print(json.dumps({"nivel": n, "nivel_uso": uso,
+                          "permitido": n in NIVEIS_USO[uso]})); return
     nivel = classificar(prompt) if a.cmd == "auto" else a.nivel
+    if nivel not in NIVEIS_USO[uso]:
+        raise SystemExit(f"nivel_uso={uso} nao delega {nivel}: sobe Muse "
+                         f"(delega {sorted(NIVEIS_USO[uso])}); quebre a tarefa "
+                         "em pedacos cabiveis ou suba o nivel_uso no config")
     if BLOQUEIO.search(prompt):
         raise SystemExit("BLOQUEADO: padrao de segredo/CPF/CNPJ; gratuito nunca recebe segredo/fiscal/pessoal")
     cfg = json.load(open(CFG_PATH, encoding="utf-8"))
@@ -192,7 +222,7 @@ def main():
             txt = (d["choices"][0]["message"].get("content") or "").strip()
             if len(txt) < 2: raise ValueError("resposta vazia/curta")
             if getattr(a, "exigir_json", False): extrair_json(txt)
-            reg = {"equipe": a.equipe, "nivel": nivel, "modelo": mod, "servido": d.get("model"),
+            reg = {"equipe": a.equipe, "nivel": nivel, "nivel_uso": uso, "modelo": mod, "servido": d.get("model"),
                    "tokens": (d.get("usage") or {}).get("total_tokens", 0),
                    "latencia_s": round(time.time() - t, 1), "ok": True, "tentativa": tent, "fallback": tent > 0, "erros_anteriores": erros}
             registrar(reg)

@@ -12,17 +12,31 @@ Nao tem passo a passo manual. Cole isto no seu Muse e ele instala tudo:
 Instale o conector FreeLLMAPI deste repositório no meu Muse, de forma
 automática, seguindo o INSTALAR.md dele:
 https://github.com/WarwickM7/muse-freellmapi-connector
-Só me peça duas coisas: o host do meu FreeLLMAPI e a chave unificada na
-página segura. Nunca peça a chave no chat. Faça todo o resto sozinho e
+Só me peça três coisas: o host do meu FreeLLMAPI, a chave unificada na
+página segura e o meu nível de uso do gratuito (leve, equilibrado ou
+máximo). Nunca peça a chave no chat. Faça todo o resto sozinho e
 me prove no fim que funcionou.
 ```
 
-Voce so faz duas coisas: dizer o **host** do seu FreeLLMAPI (nome MagicDNS,
-ex. `minha-maquina.tailXXXX.ts.net`) e colar a **chave unificada** dele na
-pagina segura do Muse. O Muse baixa o repo, registra a conexao no cofre,
-monta o conector, configura roteamento, prova com `modelos` + teste `auto`
+Voce so faz tres coisas: dizer o **host** do seu FreeLLMAPI (nome MagicDNS,
+ex. `minha-maquina.tailXXXX.ts.net`), colar a **chave unificada** dele na
+pagina segura do Muse e escolher o **nivel de uso** do gratuito (abaixo).
+O Muse baixa o repo, registra a conexao no cofre, monta o conector,
+configura roteamento e nivel, prova com `modelos` + teste `auto`
 e liga a regra de uso no seu `SOUL.md`. Detalhe do que ele executa:
 [INSTALAR.md](INSTALAR.md).
+
+## Nivel de uso (voce controla)
+Na instalacao o Muse pergunta e grava `nivel_uso` no `config.json` do
+conector (trocar depois = editar esse campo, sem reinstalar):
+- **leve** — delega so C1; o resto fica no Muse.
+- **equilibrado** (padrao) — delega C1-C3 + codigo.
+- **maximo** — delega C1-C4 + codigo e **quebra toda tarefa em pedacos**:
+  roteiro, titulo, proposta, pin, pesquisa e rascunho vao ao gratuito
+  primeiro; Muse decide, confere visual/QA e fecha.
+C5, segredo, fiscal, gasto, publicacao e visual critico nunca delegam, em
+nenhum nivel. Confira com `freellm.py nivel`; `--nivel-uso` sobrescreve
+numa chamada so.
 
 Pre-requisito seu, uma vez: FreeLLMAPI instalado/aberto na sua maquina, com
 seus provedores gratuitos cadastrados ([guia](docs/GUIA-PROVEDORES.md)) e
