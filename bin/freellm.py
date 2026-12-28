@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
 """Roteamento nativo Muse -> FreeLLMAPI (API compativel com OpenAI).
-Config por variaveis de ambiente (nunca grave a chave no codigo):
-  FREELLM_BASE_URL  ex.: https://SEU-HOST:8443/v1  (tailnet/local, nunca publico)
-  FREELLM_API_KEY   chave unificada do FreeLLMAPI
-  FREELLM_CONFIG    caminho do roteamento.json (opcional)
+
+Instalacao automatica: ver INSTALAR.md (prompt unico no Muse da pessoa).
+No Muse, a chave unificada vive so no cofre: este helper pede um surrogate
+a dynamic_credentials e o Muse troca pela chave real so na requisicao
+aprovada ao host registrado. Nunca grave a chave em codigo/config/ambiente.
+
+Config (sem segredo), nesta ordem:
+  1. variaveis FREELLM_BASE_URL / FREELLM_CONFIG (opcional, sem chave);
+  2. config.json ao lado do roteamento.json:
+     {"base_url": "https://SEU-HOST:8443/v1", "connector": "custom.freellmapi"}
+  3. padrao local http://127.0.0.1:31415/v1 (so fora do Muse, com
+     FREELLM_API_KEY no ambiente local da pessoa; no Muse nao use isso).
 Uso:
   freellm.py modelos
   freellm.py classificar --prompt "..."
@@ -12,12 +20,27 @@ Uso:
 Regras: C5 bloqueado (decisao do Muse); sem segredo/fiscal/pessoal;
 ledger.jsonl ao lado do config; teto diario por equipe/nivel do config.
 """
-import argparse, datetime, json, os, re, sys, time, urllib.error, urllib.request
+import argparse, datetime, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
-BASE = os.environ.get("FREELLM_BASE_URL", "http://127.0.0.1:31415/v1").rstrip("/")
-KEY = os.environ.get("FREELLM_API_KEY", "")
-CFG_PATH = os.environ.get("FREELLM_CONFIG", os.path.join(os.path.dirname(__file__), "..", "roteamento.json"))
+RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+CFG_PATH = os.environ.get("FREELLM_CONFIG", os.path.join(RAIZ, "roteamento.json"))
 LEDGER = os.path.join(os.path.dirname(os.path.abspath(CFG_PATH)), "ledger.jsonl")
+
+def _config_local():
+    for caminho in (os.path.join(RAIZ, "config.json"),
+                    os.path.join(os.path.dirname(os.path.abspath(CFG_PATH)), "config.json")):
+        try:
+            with open(caminho, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            continue
+    return {}
+
+_LOCAL = _config_local()
+BASE = (os.environ.get("FREELLM_BASE_URL") or _LOCAL.get("base_url")
+        or "http://127.0.0.1:31415/v1").rstrip("/")
+CONNECTOR = os.environ.get("FREELLM_CONNECTOR") or _LOCAL.get("connector") or "custom.freellmapi"
+HOST = urllib.parse.urlparse(BASE).hostname or ""
 BLOQUEIO = re.compile(r"(sk-[A-Za-z0-9]{16,}|\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}\b|senha\s*[:=]|api[_ -]?key\s*[:=]|token\s*[:=])", re.I)
 ALIASES = {"free/glm-5.3": "glm-5.3", "free/qwen3.8-27b": "qwen3.8-27b",
            "qwen/qwen3.8-27b": "qwen3.8-27b",
@@ -50,12 +73,41 @@ def extrair_json(txt):
     return json.loads(t[ini:fim + 1])
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        raise RuntimeError("redirect recusado: confira o host do FreeLLMAPI")
+
+def _opener():
+    handlers = [NoRedirect()]
+    # Host MagicDNS (.ts.net) so alcanca pelo proxy Tailscale do Muse (3130).
+    proxy_env = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or ""
+    if HOST.endswith(".ts.net") and proxy_env:
+        handlers.append(urllib.request.ProxyHandler(
+            {"https": proxy_env.rsplit(":", 1)[0] + ":3130"}))
+    return urllib.request.build_opener(*handlers)
+
+def _autenticar(req):
+    """Cofre do Muse primeiro (surrogate); ambiente local so fora do Muse."""
+    if BASE.startswith("https://") and HOST:
+        try:
+            sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
+            from dynamic_credentials import add_surrogate_to_request
+            add_surrogate_to_request(req, CONNECTOR, allowed_hosts=[HOST])
+            return
+        except Exception:
+            if not os.environ.get("FREELLM_API_KEY"):
+                raise
+    chave = os.environ.get("FREELLM_API_KEY", "")
+    if chave:
+        req.add_header("Authorization", f"Bearer {chave}")
+
 def chamar(path, payload=None):
     data = json.dumps(payload).encode() if payload else None
     req = urllib.request.Request(BASE + path, data=data, method="POST" if data else "GET",
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {KEY}"})
+        headers={"Content-Type": "application/json"})
+    _autenticar(req)
     try:
-        with urllib.request.urlopen(req, timeout=45) as r:
+        with _opener().open(req, timeout=45) as r:
             corpo = r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         corpo = e.read().decode("utf-8", "replace")[:160].replace("\n", " ")

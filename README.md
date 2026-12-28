@@ -1,8 +1,32 @@
 # Muse + FreeLLMAPI: roteamento nativo C1-C5
 
 Conector que deixa o Muse delegar tarefas simples aos provedores
-gratuitos do [FreeLLMAPI](https://github.com/) (API compativel com OpenAI),
-mantendo decisao, fiscal, segredo e visual critico no Muse.
+gratuitos do FreeLLMAPI (API compativel com OpenAI), mantendo decisao,
+fiscal, segredo e visual critico no Muse.
+
+## Instalar: cole UM prompt no seu Muse
+
+Nao tem passo a passo manual. Cole isto no seu Muse e ele instala tudo:
+
+```text
+Instale o conector FreeLLMAPI deste repositório no meu Muse, de forma
+automática, seguindo o INSTALAR.md dele:
+https://github.com/WarwickM7/muse-freellmapi-connector
+Só me peça duas coisas: o host do meu FreeLLMAPI e a chave unificada na
+página segura. Nunca peça a chave no chat. Faça todo o resto sozinho e
+me prove no fim que funcionou.
+```
+
+Voce so faz duas coisas: dizer o **host** do seu FreeLLMAPI (nome MagicDNS,
+ex. `minha-maquina.tailXXXX.ts.net`) e colar a **chave unificada** dele na
+pagina segura do Muse. O Muse baixa o repo, registra a conexao no cofre,
+monta o conector, configura roteamento, prova com `modelos` + teste `auto`
+e liga a regra de uso no seu `SOUL.md`. Detalhe do que ele executa:
+[INSTALAR.md](INSTALAR.md).
+
+Pre-requisito seu, uma vez: FreeLLMAPI instalado/aberto na sua maquina, com
+seus provedores gratuitos cadastrados ([guia](docs/GUIA-PROVEDORES.md)) e
+exposto so na sua rede privada em HTTPS (ex.: Tailscale Serve, nunca Funnel).
 
 ## Niveis
 - **C1** fraco gratuito · **C2** forte gratuito
@@ -12,38 +36,17 @@ mantendo decisao, fiscal, segredo e visual critico no Muse.
 
 O comando `auto` classifica a tarefa (heuristica + bloqueio de segredo),
 aplica teto diario por equipe/nivel, chama o modelo pinado, grava
-`ledger.jsonl` e, se falhar 2x, devolve para o Muse.
-
-## Instalacao
-1. Instale e abra o FreeLLMAPI; cadastre provedores pelo
-   [guia](docs/GUIA-PROVEDORES.md) e copie a chave unificada.
-2. Exponha so na sua rede privada (ex.: Tailscale Serve HTTPS) ou localhost.
-3. Configure o ambiente (nunca grave a chave no repo):
-   `FREELLM_BASE_URL`, `FREELLM_API_KEY`, `FREELLM_CONFIG`.
-4. Copie `roteamento.exemplo.json` para `roteamento.json` e ajuste modelos/tetos.
-5. No Muse, registre um conector customizado apontando para o seu host
-   (Bearer, chave no cofre) e use `bin/freellm.py` como helper.
-6. Prove: `python3 bin/freellm.py modelos` e
-   `python3 bin/freellm.py auto --equipe comercial --prompt "3 ideias de post"`.
-
-## Seguranca
-Sem segredo/fiscal/pessoal no gratuito. Chave so no cofre/ambiente.
-`.gitignore` barra `roteamento.json`, `ledger.jsonl`, `.env` e chaves.
-
-Licenca MIT.
-
-## Fallback automatico
-
-Se o modelo primario responder 429/502/timeout ou texto invalido, o helper nao
-repete no mesmo modelo: desce uma cadeia de fallbacks (1 tentativa por modelo)
-e o registro mostra `fallback: true` com os erros anteriores. `--json` e o
+`ledger.jsonl` e, se falhar, desce a cadeia de fallbacks (1 tentativa por
+modelo, sem repetir 429/502) antes de devolver para o Muse. `--json` e o
 formato de saida; para exigir JSON no texto do modelo use `--exigir-json`.
 
-## Passo a passo para outra pessoa usar no Muse dela
+## Seguranca
+- Chave so no cofre do Muse: o helper usa surrogate, nunca le a chave real.
+  Nada de chave em chat, codigo, config ou variavel de ambiente no Muse.
+- Este repo nao traz chave, host nem dado de ninguem: cada pessoa conecta o
+  proprio FreeLLMAPI, com os provedores gratuitos dela.
+- Sem segredo/fiscal/pessoal/visual critico no gratuito: prompt delegado sai
+  para terceiro. `.gitignore` barra `config.json`, `roteamento.json`,
+  `ledger.jsonl`, `.env` e chaves.
 
-1. Baixe/clone este repo. Ele **não** traz chave nenhuma: cada pessoa usa a própria conta.
-2. Abra o **FreeLLMAPI dela**, cadastre os provedores gratuitos dela e copie a **chave unificada** de lá.
-3. No Muse dela, crie um conector customizado para o host do FreeLLMAPI dela (localhost ou rede privada dela, ex. Tailscale) e cole a chave **só na página segura/cofre do Muse** — nunca no chat, nunca no código, nunca neste repo.
-4. Configure `FREELLM_BASE_URL` (host dela) e `FREELLM_API_KEY` (via cofre/ambiente) e copie `roteamento.exemplo.json` para `roteamento.json` ajustando modelos/tetos.
-5. Teste: `python3 bin/freellm.py modelos` e depois um `auto` simples. Se listar modelos, o Muse dela já está falando com o FreeLLMAPI dela.
-6. Regra de uso: C1–C4 delega ao gratuito; C5, segredo, fiscal, gasto, publicação e visual crítico ficam no Muse.
+Licenca MIT.
