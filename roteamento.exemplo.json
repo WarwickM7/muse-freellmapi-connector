@@ -1,0 +1,25 @@
+{
+  "versao": "exemplo-1",
+  "regras": {"c1": "fraco gratuito", "c2": "forte gratuito",
+             "c3": "gratuito prepara, Muse decide",
+             "c4": "gratuito so pacote/checklist, Muse decide",
+             "c5": "Muse decide; gratuito bloqueado",
+             "max_tokens_min": 1200, "retry": 1, "falhou_2x": "sobe Muse",
+             "sem_segredo_fiscal_pessoal_visual_critico": true},
+  "equipes": {
+    "produtora":  {"c1": {"modelo": "glm-4.7-flash", "teto_tokens_dia": 60000},
+                   "c2": {"modelo": "glm-5.3", "teto_tokens_dia": 180000}},
+    "editora":    {"c1": {"modelo": "gemma-4-26b-a4b-it", "teto_tokens_dia": 40000, "teto_req_dia": 100},
+                   "c2": {"modelo": "qwen3.8-27b", "teto_tokens_dia": 60000}},
+    "comercial":  {"c1": {"modelo": "openai/gpt-oss-20b", "teto_tokens_dia": 70000},
+                   "c2": {"modelo": "qwen3.8-27b", "teto_tokens_dia": 70000, "teto_req_dia": 100}},
+    "licitacoes": {"c1": {"modelo": "llama-3.3-70b-fp8-fast", "teto_tokens_dia": 30000, "teto_req_dia": 40},
+                   "c2": {"modelo": "bazaarlink-auto", "teto_tokens_dia": 60000, "teto_req_dia": 12}}
+  },
+  "codigo_transversal": {"modelo": "qwen2.5-coder-32b-instruct", "teto_tokens_dia_total": 60000},
+  "apoio_claude_exclusivo": [
+    {"modelo": "glm-5.3", "uso": "C3/C4 preparacao principal", "teto_tokens_dia": 100000},
+    {"modelo": "gemini-3.8-flash", "uso": "C3 analise longa", "teto_req_dia": 15},
+    {"modelo": "bazaarlink-auto", "uso": "C3/C4 contexto longo / segunda opiniao", "teto_req_dia": 20}
+  ]
+}

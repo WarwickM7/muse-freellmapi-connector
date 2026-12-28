@@ -1,0 +1,5 @@
+roteamento.json
+ledger.jsonl
+.env
+*.key
+__pycache__/
