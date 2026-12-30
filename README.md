@@ -64,3 +64,12 @@ formato de saida; para exigir JSON no texto do modelo use `--exigir-json`.
   `ledger.jsonl`, `.env` e chaves.
 
 Licenca MIT.
+
+## Apoie a Tron S.A.
+
+Este conector e gratuito e de codigo aberto. Se ele te ajudou e quiser
+contribuir voluntariamente, a chave Pix da Tron S.A. (MEI) e o CNPJ:
+
+**Pix (CNPJ): 69.762.937/0001-09**
+
+Contribuicao voluntaria, sem contrapartida obrigatoria. Obrigado!
